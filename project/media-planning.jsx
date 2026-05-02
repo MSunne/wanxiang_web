@@ -4,8 +4,10 @@ const COMPACT_TABS = ["assets", "matrix", "analytics"];
 
 function MediaPage({ route, setRoute, openPublish }) {
   const tab = route.tab || "factory"; // 默认进入内容工厂
-  const setTab = (v) => setRoute({ ...route, tab: v, sub: undefined, sub2: undefined });
-  const compact = COMPACT_TABS.includes(tab);
+  const setTab = (v) => setRoute({ ...route, tab: v, sub: undefined, sub2: undefined, runId: undefined });
+  // 二级页面（runId / sub）激活时压缩 hero，让 secondary 内容拿到更多垂直空间
+  const onSecondary = !!route.runId || (tab === "assets" && !!route.sub);
+  const compact = COMPACT_TABS.includes(tab) || onSecondary;
 
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
@@ -80,14 +82,21 @@ const PLANNING_TEAMS = [
 ];
 
 // ——— 策划团队（聊天形态）———
+// runId → snapshot 缓存（module-scope，跨 setRoute 不丢；浏览器刷新会丢，原型可接受）
+const PLAN_RUNS = new Map();
+
 function PlanningChat({ route, setRoute }) {
+  // 二级结果页：route.runId 存在则切换
+  if (route.runId && PLAN_RUNS.has(route.runId)) {
+    return <PlanningResultPage runId={route.runId} setRoute={setRoute} route={route} />;
+  }
+
   const teamId = route.sub || "planAI";
   const team   = PLANNING_TEAMS.find((t) => t.id === teamId) || PLANNING_TEAMS[0];
   const itemId = route.sub2 || team.items[0].id;
   const item   = team.items.find((i) => i.id === itemId) || team.items[0];
 
   const [input, setInput]     = useState("");
-  const [result, setResult]   = useState(null);
   const [loading, setLoading] = useState(false);
   const toast = useToast();
 
@@ -119,12 +128,17 @@ function PlanningChat({ route, setRoute }) {
 
   const generate = () => {
     if (!input.trim()) { toast({ msg: "请先告诉 AI 你的产品或目标", kind: "warn" }); return; }
-    setLoading(true);
-    setResult(null);
-    setTimeout(() => {
-      setResult(genSample[item.id] || genSample.topics);
-      setLoading(false);
-    }, 1100);
+    // 立即建立 snapshot 并跳二级页 —— 打字机动画在 PlanningResultPage 内做
+    const runId = "r_" + Date.now();
+    const lines = (genSample[item.id] || genSample.topics).lines;
+    PLAN_RUNS.set(runId, {
+      teamId: team.id, itemId: item.id,
+      prompt: input, lines,
+      elapsed: "1.1s", credits: 12,
+      createdAt: new Date(),
+      fresh: true, // 标记需要播打字机动画
+    });
+    setRoute({ ...route, runId });
   };
 
   return (
@@ -213,39 +227,221 @@ function PlanningChat({ route, setRoute }) {
         </div>
       </div>
 
-      {result && <PlanningResult lines={result.lines} accent={team.color} setRoute={setRoute} />}
     </div>
   );
 }
 
-function PlanningResult({ lines, accent, setRoute }) {
+// 各团队完成后的「下一步」—— 流水线式向后推进 (策划 → 文案 → 设计 → 工厂 → 发布)
+const PLAN_NEXT_STEPS = {
+  planAI: [
+    { id: "copyAI",   label: "去文案 AI 写发布稿",  desc: "把定位转成可以直接发的笔记 / 脚本", color: "#60a5fa", icon: "Edit",      to: { tab: "planning", sub: "copyAI",   sub2: "xhs" } },
+    { id: "designAI", label: "去设计 AI 出封面",    desc: "围绕选题做小红书封面 + 海报",        color: "#ec4899", icon: "Image",     to: { tab: "planning", sub: "designAI", sub2: "xhs-cover" } },
+  ],
+  copyAI: [
+    { id: "designAI", label: "去设计 AI 出封面",    desc: "为这套文案配套封面 / 海报",          color: "#ec4899", icon: "Image",     to: { tab: "planning", sub: "designAI", sub2: "xhs-cover" } },
+    { id: "factory",  label: "去内容工厂出视频",    desc: "口播 / 混剪 / AI 视频，一键成片",    color: "#10b981", icon: "Video",     to: { tab: "factory",  sub: "speech" } },
+  ],
+  designAI: [
+    { id: "factory",  label: "去内容工厂混剪",      desc: "把封面 + 商品图剪成 30 秒短片",      color: "#06b6d4", icon: "Video",     to: { tab: "factory",  sub: "mix" } },
+    { id: "publish",  label: "直接发布到平台",      desc: "通过矩阵发布，一稿多发",             color: "#a78bfa", icon: "Send",      to: { tab: "matrix",   sub: "history" } },
+    { id: "save",     label: "保存到素材库",        desc: "进入「原素材库」长期复用",           color: "#fbbf24", icon: "Folder",    to: { tab: "assets" } },
+  ],
+  opAI: [
+    { id: "copyAI",   label: "去文案 AI 写起号文案", desc: "按 SOP 节奏生成 7 天文案",          color: "#60a5fa", icon: "Edit",      to: { tab: "planning", sub: "copyAI", sub2: "xhs" } },
+    { id: "factory",  label: "去内容工厂出口播",    desc: "把 SOP 拆成日更口播视频",            color: "#10b981", icon: "Video",     to: { tab: "factory",  sub: "speech" } },
+  ],
+};
+
+// ——— 二级：策划结果页（替换 composer，全宽富内容 + 打字机动画）———
+function PlanningResultPage({ runId, route, setRoute }) {
+  const snapshot = PLAN_RUNS.get(runId);
+  const toast = useToast();
+  const team = PLANNING_TEAMS.find((t) => t.id === snapshot.teamId) || PLANNING_TEAMS[0];
+  const item = team.items.find((i) => i.id === snapshot.itemId) || team.items[0];
+  const accent = team.color;
+  const lines = snapshot.lines;
+
+  // phase: thinking → writing → done
+  // skipAnimation: 重新进入（snapshot.fresh = false）则跳过动画
+  const [phase, setPhase] = useState(snapshot.fresh ? "thinking" : "done");
+  const [shownIdx, setShownIdx] = useState(snapshot.fresh ? -1 : lines.length - 1);
+  const [typing, setTyping] = useState(""); // 当前正在打字的 b 文本
+
+  useEffect(() => {
+    if (!snapshot.fresh) return;
+    let cancelled = false;
+    let timers = [];
+
+    // 1) thinking 骨架 ~600ms
+    timers.push(setTimeout(() => {
+      if (cancelled) return;
+      setPhase("writing");
+      // 2) 一条一条打字
+      let i = 0;
+      const startNext = () => {
+        if (cancelled || i >= lines.length) {
+          setPhase("done");
+          snapshot.fresh = false;
+          return;
+        }
+        setShownIdx(i);
+        // 3) 一条内的 b 字符逐个出（35ms / 字）
+        const text = lines[i].b;
+        let pos = 0;
+        const tick = () => {
+          if (cancelled) return;
+          pos++;
+          setTyping(text.slice(0, pos));
+          if (pos >= text.length) {
+            i++;
+            // 条间停顿 220ms
+            timers.push(setTimeout(startNext, 220));
+          } else {
+            timers.push(setTimeout(tick, 32));
+          }
+        };
+        timers.push(setTimeout(tick, 90));
+      };
+      startNext();
+    }, 620));
+
+    return () => { cancelled = true; timers.forEach(clearTimeout); };
+  }, []);
+
+  const back = () => setRoute({ ...route, runId: undefined });
+  const regen = () => {
+    setRoute({ ...route, runId: undefined });
+    setTimeout(() => toast({ msg: "已返回 composer，可调整文案后再次生成", kind: "info" }), 80);
+  };
+  const copyAll = () => {
+    const text = lines.map((l) => `${l.h}\n${l.b}`).join("\n\n");
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(
+      () => toast({ msg: `已复制 ${lines.length} 条结果到剪贴板`, kind: "success" }),
+      () => toast({ msg: "复制失败，请手动选中", kind: "warn" })
+    ); else toast({ msg: "已复制全部内容", kind: "success" });
+  };
+
+  // 流水线式 nextSteps：每个团队只看「向后」步骤
+  const teamNext = PLAN_NEXT_STEPS[team.id] || [];
+  const iconMap = { Edit: <I.Edit size={14} />, Image: <I.Image size={14} />, Video: <I.Video size={14} />, Send: <I.Send size={14} />, Folder: <I.Folder size={14} /> };
+  const nextSteps = teamNext.map((s) => ({
+    ...s,
+    icon: iconMap[s.icon],
+    to: { page: "media", ...s.to, runId: undefined },
+  }));
+
   return (
-    <div className="fade-in" style={{ marginTop: 4, padding: 18, background: "var(--bg-1)", borderRadius: 16, border: "1px solid var(--line-1)", boxShadow: "var(--shadow-sm)" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, fontSize: 12, color: "var(--fg-2)" }}>
-        <div style={{ width: 22, height: 22, borderRadius: 999, background: "var(--a-grad)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <I.Sparkles size={12} style={{ color: "#fff" }} />
-        </div>
-        生成结果 · 点击任一条目可带入下一步
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {lines.map((l, i) => (
-          <div key={i} style={{ padding: "10px 14px", background: "var(--bg-2)", borderRadius: 10, border: "1px solid var(--line-1)" }}>
-            <div style={{ fontSize: 11, color: accent, fontWeight: 600, marginBottom: 3, letterSpacing: "0.02em" }}>{l.h}</div>
-            <div style={{ fontSize: 13, color: "var(--fg-0)", lineHeight: 1.55 }}>{l.b}</div>
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-        <Button variant="subtle" size="sm" icon={<I.Refresh size={12} />}>重新生成</Button>
-        <Button variant="subtle" size="sm" icon={<I.Copy size={12} />}>复制全部</Button>
+    <div className="plan-result-page fade-in">
+      {/* 顶部 back 行 */}
+      <div className="back-link-row">
+        <button className="back-link" onClick={back}>
+          <I.ArrowLeft size={13} /><span>返回团队</span>
+        </button>
         <div style={{ flex: 1 }} />
-        <Button variant="primary" size="sm" icon={<I.ArrowRight size={12} />} onClick={() => setRoute && setRoute({ page: "media", tab: "factory" })}>
-          带入内容工厂
-        </Button>
+        <Button variant="subtle" size="sm" icon={<I.Copy size={12} />} onClick={copyAll}>复制全部</Button>
+        <Button variant="subtle" size="sm" icon={<I.Star size={12} />} onClick={() => toast({ msg: "已收藏到「我的策划」", kind: "success" })}>收藏</Button>
       </div>
+
+      {/* 头部摘要：团队 chip + 任务 chip + meta */}
+      <div className="oc-card plan-result-header" style={{ "--accent-c": accent }}>
+        <div className="plan-result-header-row">
+          <div className="plan-result-team-chip" style={{ "--c": accent }}>
+            <span className="chat-mode-emoji">{team.icon}</span>
+            <span className="chat-mode-label">{team.title}</span>
+          </div>
+          <div className="plan-result-divider" />
+          <div className="plan-result-task-chip">
+            <I.CheckSquare size={12} style={{ color: accent }} />
+            <span>{item.title}</span>
+          </div>
+          <div style={{ flex: 1 }} />
+          <div className="plan-result-meta">
+            <span><I.Clock size={11} /> 用时 {snapshot.elapsed}</span>
+            <span><I.Diamond size={11} style={{ color: "#f59e0b" }} /> {snapshot.credits} 积分</span>
+          </div>
+        </div>
+        <div className="plan-result-prompt-card">
+          <div className="plan-result-prompt-label">你的输入</div>
+          <div className="plan-result-prompt-text">{snapshot.prompt}</div>
+        </div>
+      </div>
+
+      {/* 结果大卡 */}
+      <div className="plan-result-section-label">
+        <I.Sparkles size={12} style={{ color: accent }} className={phase === "thinking" ? "spin" : ""} />
+        <span>
+          {phase === "thinking" && "AI 正在思考..."}
+          {phase === "writing"  && `AI 生成中 · 第 ${Math.min(shownIdx + 1, lines.length)} / ${lines.length} 段`}
+          {phase === "done"     && `AI 生成结果 · 共 ${lines.length} 段`}
+        </span>
+      </div>
+      <div className="plan-result-grid">
+        {phase === "thinking" ? (
+          // 骨架卡（4 张 shimmer）
+          [0, 1, 2, 3].map((i) => (
+            <div key={i} className="oc-card plan-result-card plan-result-card-skeleton" style={{ "--accent-c": accent, animationDelay: `${i * 80}ms` }}>
+              <div className="plan-skeleton-h" />
+              <div className="plan-skeleton-b" />
+              <div className="plan-skeleton-b plan-skeleton-b-short" />
+            </div>
+          ))
+        ) : (
+          lines.map((l, i) => {
+            const visible = i <= shownIdx;
+            const isCurrent = phase === "writing" && i === shownIdx;
+            const text = isCurrent ? typing : l.b;
+            return (
+              <div key={i} className={`oc-card plan-result-card${visible ? " plan-result-card-visible" : " plan-result-card-hidden"}`} style={{ "--accent-c": accent }}>
+                <div className="plan-result-card-h">{l.h}</div>
+                <div className="plan-result-card-b">
+                  {text}
+                  {isCurrent && <span className="plan-typewriter-caret" />}
+                </div>
+                {phase === "done" && (
+                  <div className="plan-result-card-actions">
+                    <button onClick={() => navigator.clipboard?.writeText(`${l.h}\n${l.b}`).then(() => toast({ msg: "已复制本段", kind: "success" }))} title="复制本段"><I.Copy size={11} /></button>
+                    <button onClick={() => toast({ msg: `已带入 ${item.title} 的下一步`, kind: "info" })} title="带入下一步"><I.ArrowRight size={11} /></button>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* 推荐下一步 — 仅 done 后出现 */}
+      {phase === "done" && nextSteps.length > 0 && (
+        <div className="plan-next-section">
+          <div className="plan-result-section-label" style={{ marginTop: 22 }}>
+            <I.Compass size={12} style={{ color: "#a78bfa" }} />
+            <span>下一步 · 流水线向后推进</span>
+          </div>
+          <div className="plan-next-grid">
+            {nextSteps.map((s, i) => (
+              <button key={s.id} className="oc-card oc-card-hoverable plan-next-card" onClick={() => setRoute(s.to)} style={{ "--c": s.color, animationDelay: `${i * 60}ms` }}>
+                <div className="plan-next-icon" style={{ color: s.color }}>{s.icon}</div>
+                <div className="plan-next-label">{s.label}</div>
+                <div className="plan-next-desc">{s.desc}</div>
+                <I.ArrowRight size={12} className="plan-next-arrow" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 底部行动栏 */}
+      {phase === "done" && (
+        <div className="plan-result-footer plan-fade-up">
+          <Button variant="subtle" icon={<I.Refresh size={13} />} onClick={regen}>重新生成</Button>
+          <div style={{ flex: 1 }} />
+          {team.id !== "designAI" && <Button variant="primary" icon={<I.ArrowRight size={13} />} onClick={() => setRoute(nextSteps[0]?.to || { page: "media", tab: "factory", sub: "speech", runId: undefined })}>{team.id === "planAI" ? "带入文案 AI" : team.id === "copyAI" ? "带入设计 AI" : team.id === "opAI" ? "带入文案 AI" : "继续下一步"}</Button>}
+          {team.id === "designAI" && <Button variant="primary" icon={<I.Send size={13} />} onClick={() => setRoute({ page: "media", tab: "matrix", sub: "history", runId: undefined })}>发布到平台</Button>}
+        </div>
+      )}
     </div>
   );
 }
 
 window.MediaPage = MediaPage;
 window.PLANNING_TEAMS = PLANNING_TEAMS;
+window.PLAN_RUNS = PLAN_RUNS;

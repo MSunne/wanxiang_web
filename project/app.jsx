@@ -6,7 +6,6 @@ function App() {
   const [publishAsset, setPublishAsset] = useState(null);
   const notifRef = useRef(), creditRef = useRef(), avatarRef = useRef();
 
-
   const openPublish = (asset) => setPublishAsset(asset || { name: "未命名内容", thumb: "linear-gradient(135deg,#2f6feb,#6366f1)", type: "video", size: "2.4MB", duration: "0:15" });
 
   return (

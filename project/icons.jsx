@@ -24,6 +24,7 @@ const I = {
   Send:        (p) => <Icon {...p}><path d="M4 12 20 4l-5 16-3-7-8-1Z"/></Icon>,
   ArrowUp:     (p) => <Icon {...p}><path d="M12 19V5M5 12l7-7 7 7"/></Icon>,
   ArrowRight:  (p) => <Icon {...p}><path d="M5 12h14M12 5l7 7-7 7"/></Icon>,
+  ArrowLeft:   (p) => <Icon {...p}><path d="M19 12H5M12 5l-7 7 7 7"/></Icon>,
   At:          (p) => <Icon {...p}><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></Icon>,
   Image:       (p) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 16-5-5L5 21"/></Icon>,
   Video:       (p) => <Icon {...p}><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m21 7-4 5 4 5V7Z"/></Icon>,
@@ -60,6 +61,7 @@ const I = {
   Edit:        (p) => <Icon {...p}><path d="M4 20h4l11-11-4-4L4 16v4Z"/><path d="m14 6 4 4"/></Icon>,
   Copy:        (p) => <Icon {...p}><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></Icon>,
   Download:    (p) => <Icon {...p}><path d="M12 3v13M5 11l7 7 7-7"/><path d="M4 20h16"/></Icon>,
+  Save:        (p) => <Icon {...p}><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M7 3v6h9V3M8 14h8v7H8Z"/></Icon>,
   Paperclip:   (p) => <Icon {...p}><path d="m21 12-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></Icon>,
   Filter:      (p) => <Icon {...p}><path d="M3 5h18l-7 9v6l-4-2v-4L3 5Z"/></Icon>,
   Sort:        (p) => <Icon {...p}><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></Icon>,
@@ -94,5 +96,7 @@ const I = {
   Receipt:     (p) => <Icon {...p}><path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2V2Z"/><path d="M8 8h8M8 12h8M8 16h5"/></Icon>,
   X:           (p) => <Icon {...p}><path d="M6 6l12 12M18 6L6 18"/></Icon>,
   Close:       (p) => <Icon {...p}><path d="M6 6l12 12M18 6L6 18"/></Icon>,
+  Maximize:    (p) => <Icon {...p}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></Icon>,
+  VolumeOff:   (p) => <Icon {...p}><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 5 6M21 9l-5 6"/></Icon>,
 };
 window.I = I;

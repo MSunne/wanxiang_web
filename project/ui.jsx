@@ -470,9 +470,20 @@ function paginationWindow(page, totalPages) {
   return out;
 }
 
-function Pagination({ total, page, pageSize, onPageChange }) {
+function Pagination({ total, page, pageSize, onPageChange, alwaysShow = false }) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  if (total <= pageSize) return null;
+  // 单页 + alwaysShow=false 时不渲染；alwaysShow=true 时仅渲染计数
+  if (total === 0) return null;
+  if (total <= pageSize && !alwaysShow) return null;
+  if (total <= pageSize && alwaysShow) {
+    return (
+      <div className="pagination">
+        <span className="pagination-total">共 <b>{total}</b> 条</span>
+        <span className="pagination-spacer" />
+        <span className="pagination-single">第 1 / 1 页</span>
+      </div>
+    );
+  }
   const win = paginationWindow(page, totalPages);
   const go = (p) => { if (p >= 1 && p <= totalPages && p !== page) onPageChange(p); };
   return (

@@ -311,6 +311,202 @@ function PublishModal({ open, onClose, asset }) {
   );
 }
 
+// ——— 批量上传素材 Modal ———
+function UploadModal({ open, onClose, onDone }) {
+  const [tab, setTab] = useState("drop"); // drop | pick | url
+  const [files, setFiles] = useState([]); // [{ name, size, type, thumb }]
+  const [dragOver, setDragOver] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [folder, setFolder] = useState("material");
+  const [keepLong, setKeepLong] = useState(true);
+  const fileInputRef = useRef(null);
+  const toast = useToast();
+
+  useEffect(() => { if (open) { setFiles([]); setTab("drop"); setUrlInput(""); } }, [open]);
+
+  const guessType = (name) => {
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    if (["mp4","mov","avi","webm","mkv"].includes(ext)) return "video";
+    if (["jpg","jpeg","png","webp","gif","heic"].includes(ext)) return "image";
+    if (["mp3","wav","m4a","aac","flac"].includes(ext)) return "audio";
+    return "other";
+  };
+  const fmtSize = (n) => {
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+    return (n / 1073741824).toFixed(2) + " GB";
+  };
+  const thumbFor = (type) => ({
+    video: "linear-gradient(135deg,#ec4899,#8b5cf6)",
+    image: "linear-gradient(135deg,#06b6d4,#3b82f6)",
+    audio: "linear-gradient(135deg,#f59e0b,#ec4899)",
+    other: "linear-gradient(135deg,#94a3b8,#64748b)",
+  }[type] || "linear-gradient(135deg,#94a3b8,#64748b)");
+
+  const addFiles = (list) => {
+    const arr = Array.from(list).map((f) => {
+      const type = guessType(f.name);
+      return { id: `up_${Date.now()}_${Math.random().toString(36).slice(2,7)}`, name: f.name, size: f.size, type, thumb: thumbFor(type), source: "local" };
+    });
+    setFiles((p) => [...p, ...arr]);
+  };
+  const onDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  };
+  const onPick = () => fileInputRef.current?.click();
+  const onChange = (e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; };
+  const removeFile = (id) => setFiles((p) => p.filter((f) => f.id !== id));
+
+  const addUrl = () => {
+    if (!urlInput.trim()) return toast({ msg: "请输入 URL", kind: "warn" });
+    let name = "";
+    try { const u = new URL(urlInput.trim()); name = (u.pathname.split("/").pop() || u.hostname).slice(0, 60) || "远程素材"; }
+    catch { name = "远程素材.unknown"; }
+    const type = guessType(name);
+    setFiles((p) => [...p, { id: `up_${Date.now()}_${Math.random().toString(36).slice(2,7)}`, name, size: 0, type, thumb: thumbFor(type), source: "url", url: urlInput.trim() }]);
+    setUrlInput("");
+  };
+
+  const submit = () => {
+    if (files.length === 0) return toast({ msg: "请先添加至少一个文件", kind: "warn" });
+    // 推到 MOCK.assets 顶部（type material + uploaded:true）
+    const today = new Date();
+    const stamp = `今天 ${String(today.getHours()).padStart(2,"0")}:${String(today.getMinutes()).padStart(2,"0")}`;
+    files.forEach((f) => {
+      MOCK.assets.unshift({
+        id: f.id, type: f.type === "audio" ? "material" : f.type === "other" ? "material" : f.type,
+        name: f.name, thumb: f.thumb,
+        size: f.size > 0 ? fmtSize(f.size) : "—",
+        date: stamp, status: "done",
+        uploaded: true, longTerm: keepLong,
+        tags: ["上传", folder === "material" ? "原素材" : folder],
+      });
+    });
+    toast({ msg: `已上传 ${files.length} 个文件到「${folder === "material" ? "原素材库" : folder}」`, kind: "success" });
+    onDone && onDone(files.length);
+    onClose();
+  };
+
+  const totalSize = files.reduce((a, f) => a + (f.size || 0), 0);
+
+  return (
+    <Modal open={open} onClose={onClose} title="批量上传素材" width={620}
+      footer={<>
+        <span style={{ flex: 1, fontSize: 11.5, color: "var(--fg-3)" }}>{files.length > 0 ? `已选 ${files.length} 个 · 共 ${fmtSize(totalSize)}` : "支持 mp4 / mov / png / jpg / mp3 等，单文件 ≤ 1GB"}</span>
+        <Button variant="subtle" onClick={onClose}>取消</Button>
+        <Button variant="primary" disabled={files.length === 0} icon={<I.Upload size={13} />} onClick={submit}>开始上传</Button>
+      </>}
+    >
+      {/* tab 切换 */}
+      <div className="upload-tabs">
+        {[
+          { id: "drop", label: "拖拽上传", icon: <I.Upload size={12} /> },
+          { id: "pick", label: "本地选择", icon: <I.Folder size={12} /> },
+          { id: "url",  label: "URL 导入", icon: <I.Globe size={12} /> },
+        ].map((t) => (
+          <button key={t.id} className={`upload-tab${tab === t.id ? " upload-tab-active" : ""}`} onClick={() => setTab(t.id)}>
+            {t.icon}<span>{t.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === "drop" && (
+        <div
+          className={`upload-dropzone${dragOver ? " upload-dropzone-over" : ""}`}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={onDrop}
+          onClick={onPick}
+        >
+          <div className="upload-dropzone-icon"><I.Upload size={26} /></div>
+          <div className="upload-dropzone-title">拖拽文件到这里，或点击选择</div>
+          <div className="upload-dropzone-sub">支持视频 / 图片 / 音频 · 最多 30 个文件 / 批 · 建议单文件 ≤ 1GB</div>
+          <input ref={fileInputRef} type="file" multiple onChange={onChange} style={{ display: "none" }} />
+        </div>
+      )}
+
+      {tab === "pick" && (
+        <div className="upload-pick">
+          <Button variant="primary" full icon={<I.Plus size={13} />} onClick={onPick}>选择本地文件</Button>
+          <input ref={fileInputRef} type="file" multiple onChange={onChange} style={{ display: "none" }} />
+          <div className="upload-pick-tip">将打开系统文件选择器，可按住 ⌘ / Ctrl 多选。</div>
+        </div>
+      )}
+
+      {tab === "url" && (
+        <div className="upload-url">
+          <div className="upload-url-row">
+            <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addUrl(); } }}
+              placeholder="粘贴视频 / 图片 / 音频 URL，回车添加"
+            />
+            <Button variant="outline" size="sm" icon={<I.Plus size={12} />} onClick={addUrl}>添加</Button>
+          </div>
+          <div className="upload-pick-tip">支持公开可访问的资源 URL，AI 会自动下载并归类。</div>
+        </div>
+      )}
+
+      {/* 已选文件列表 */}
+      {files.length > 0 && (
+        <div className="upload-list">
+          <div className="upload-list-head">
+            <span>已选 {files.length} 个文件</span>
+            <button onClick={() => setFiles([])} className="upload-clear-btn">清空</button>
+          </div>
+          <div className="upload-list-body">
+            {files.map((f) => (
+              <div key={f.id} className="upload-list-item">
+                <div className="upload-list-thumb" style={{ background: f.thumb }}>
+                  {f.type === "video" && <I.Video size={14} />}
+                  {f.type === "image" && <I.Image size={14} />}
+                  {f.type === "audio" && <I.Music size={14} />}
+                  {f.type === "other" && <I.Doc size={14} />}
+                </div>
+                <div className="upload-list-info">
+                  <div className="upload-list-name">{f.name}</div>
+                  <div className="upload-list-meta">
+                    <span>{f.type === "video" ? "视频" : f.type === "image" ? "图片" : f.type === "audio" ? "音频" : "文件"}</span>
+                    <span>·</span>
+                    <span>{f.size > 0 ? fmtSize(f.size) : f.source === "url" ? "URL" : "—"}</span>
+                  </div>
+                </div>
+                <button className="upload-list-remove" onClick={() => removeFile(f.id)} title="移除">
+                  <I.X size={11} stroke={2.5} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 配置 */}
+      <div className="upload-config">
+        <label className="upload-config-row">
+          <span className="upload-config-label"><I.Folder size={12} />归档到</span>
+          <div className="upload-config-chips">
+            {[
+              { id: "material", label: "原素材库" },
+              { id: "draft",    label: "草稿" },
+              { id: "video",    label: "视频" },
+              { id: "image",    label: "图片" },
+            ].map((o) => (
+              <button key={o.id} className={`upload-folder-chip${folder === o.id ? " upload-folder-chip-active" : ""}`} onClick={() => setFolder(o.id)}>{o.label}</button>
+            ))}
+          </div>
+        </label>
+        <label className="upload-config-row">
+          <input type="checkbox" checked={keepLong} onChange={(e) => setKeepLong(e.target.checked)} />
+          <span style={{ fontSize: 12, color: "var(--fg-1)" }}>长期保留（不勾选默认 30 天清理）</span>
+        </label>
+      </div>
+    </Modal>
+  );
+}
+
+window.UploadModal = UploadModal;
 window.MaterialPicker = MaterialPicker;
 window.GenerateTaskModal = GenerateTaskModal;
 window.PublishModal = PublishModal;

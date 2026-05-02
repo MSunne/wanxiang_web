@@ -137,8 +137,43 @@ const HOME_FOOTER = [
   { title: "关于",     links: ["关于我们", "加入我们", "媒体报道", "联系方式"] },
 ];
 
+// 滚动监听 — 元素进入视口时加 .in-view（一次性，进过就不再判断）
+// 用 scroll listener 替代 IntersectionObserver 确保在 iframe 预览也稳定触发
+function useIntersectionReveal() {
+  useEffect(() => {
+    const root = document.querySelector(".home-page");
+    if (!root) return;
+    let pending = new Set(root.querySelectorAll(".reveal"));
+    if (!pending.size) return;
+
+    const check = () => {
+      const rRect = root.getBoundingClientRect();
+      const triggerY = rRect.top + rRect.height * 0.94;
+      const done = [];
+      pending.forEach((el) => {
+        const er = el.getBoundingClientRect();
+        if (er.top < triggerY && er.bottom > rRect.top) {
+          el.classList.add("in-view");
+          done.push(el);
+        }
+      });
+      done.forEach((el) => pending.delete(el));
+    };
+
+    // 直接同步执行，不用 rAF（部分 iframe 环境会抑制 rAF）
+    check();
+    root.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      root.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
+  }, []);
+}
+
 function HomePage({ setRoute }) {
   const toast = useToast();
+  useIntersectionReveal();
   return (
     <div className="home-page scroll-y">
       <HomeHero setRoute={setRoute} toast={toast} />
@@ -171,7 +206,7 @@ function HomeHero({ setRoute, toast }) {
       </p>
       <div className="home-hero-cta">
         <Button variant="primary" size="lg" icon={<I.Sparkles size={15} />}
-          onClick={() => setRoute({ page: "media" })}>
+          onClick={(e) => setRoute({ page: "media" }, e)}>
           立即免费试用
         </Button>
         <Button variant="outline" size="lg" icon={<I.PlayCircle size={15} />}
@@ -198,17 +233,17 @@ function SectionHead({ caption, title, subtitle }) {
 
 function HomeProducts({ setRoute }) {
   return (
-    <section className="home-section">
+    <section className="home-section reveal reveal-stagger">
       <SectionHead
         caption="// PRODUCTS"
         title="一个账号，三套场景"
         subtitle="OpenClaw 工作台覆盖从内容创作到企业办公的完整 AI 工作流"
       />
       <div className="home-products-grid">
-        {HOME_PRODUCTS.map((p) => (
+        {HOME_PRODUCTS.map((p, i) => (
           <div key={p.id} className="oc-card oc-card-hoverable home-product-card"
-            style={{ "--c": p.color }}
-            onClick={() => setRoute({ page: p.page })}
+            style={{ "--c": p.color, "--i": i }}
+            onClick={(e) => setRoute({ page: p.page }, e)}
           >
             <div className="hp-card-icon">{p.icon}</div>
             <div className="hp-card-name">{p.name}</div>
@@ -227,15 +262,15 @@ function HomeProducts({ setRoute }) {
 
 function HomeAudiences({ setRoute, toast }) {
   return (
-    <section className="home-section">
+    <section className="home-section reveal reveal-stagger">
       <SectionHead
         caption="// AUDIENCES"
         title="为不同的人，做不同的事"
         subtitle="品牌方拼成本，创作者拼速度，MCN 拼批量。OpenClaw 三种角度都覆盖。"
       />
       <div className="home-audiences">
-        {HOME_AUDIENCES.map((a) => (
-          <div key={a.id} className="oc-card audience-card" style={{ "--c": a.color }}>
+        {HOME_AUDIENCES.map((a, i) => (
+          <div key={a.id} className="oc-card audience-card" style={{ "--c": a.color, "--i": i }}>
             <div className="audience-icon">{a.icon}</div>
             <div className="audience-label">{a.label}</div>
             <div className="audience-headline">{a.headline}</div>
@@ -261,7 +296,7 @@ function HomeAudiences({ setRoute, toast }) {
 
 function HomeModels() {
   return (
-    <section className="home-section">
+    <section className="home-section reveal">
       <SectionHead
         caption="// MODEL ECOSYSTEM"
         title="接入全球最强 AI 大脑，按需调用"
@@ -291,17 +326,17 @@ function HomeModels() {
 
 function HomePipeline({ setRoute }) {
   return (
-    <section className="home-section">
+    <section className="home-section reveal reveal-stagger">
       <SectionHead
         caption="// HOW IT WORKS"
         title="五步，把创意送上平台"
         subtitle="OpenClaw 自媒体的完整工作流，每一步都可独立调用，也可一键串联"
       />
       <div className="home-pipeline">
-        {HOME_STEPS.map((s) => (
+        {HOME_STEPS.map((s, i) => (
           <div key={s.n} className="oc-card oc-card-hoverable pipeline-step"
-            style={{ "--c": s.color }}
-            onClick={() => setRoute({ page: "media" })}
+            style={{ "--c": s.color, "--i": i }}
+            onClick={(e) => setRoute({ page: "media" }, e)}
           >
             <div className="pipeline-step-num">{s.n}</div>
             <div className="pipeline-step-name">{s.name}</div>
@@ -315,10 +350,10 @@ function HomePipeline({ setRoute }) {
 
 function HomeStats() {
   return (
-    <section className="home-stats-band">
+    <section className="home-stats-band reveal reveal-stagger">
       <div className="home-stats-grid">
         {HOME_STATS.map((s, i) => (
-          <div key={i} className="stat-item" style={{ "--c": s.color }}>
+          <div key={i} className="stat-item" style={{ "--c": s.color, "--i": i }}>
             <div className="stat-num">{s.num}</div>
             <div className="stat-label">{s.label}</div>
           </div>
@@ -330,14 +365,14 @@ function HomeStats() {
 
 function HomeTestimonials() {
   return (
-    <section className="home-section">
+    <section className="home-section reveal reveal-stagger">
       <SectionHead
         caption="// CUSTOMER STORIES"
         title="他们正在用 OpenClaw 跑赢同行"
       />
       <div className="home-testimonials">
         {HOME_TESTIMONIALS.map((t, i) => (
-          <div key={i} className="oc-card testimonial-card" style={{ "--c": t.color }}>
+          <div key={i} className="oc-card testimonial-card" style={{ "--c": t.color, "--i": i }}>
             <div className="testimonial-quote">{t.quote}</div>
             <div className="testimonial-author">
               <div className="testimonial-avatar">{t.author.slice(0, 1)}</div>
@@ -355,13 +390,13 @@ function HomeTestimonials() {
 
 function HomeFinalCta({ setRoute, toast }) {
   return (
-    <section className="home-final-cta">
+    <section className="home-final-cta reveal">
       <div className="home-final-cta-card">
         <h2>准备好让 AI 接管你的内容流水线了吗？</h2>
         <p>注册即送 <b>500</b> 积分，可生成 20 条真人口播视频或 60 张 AI 图片</p>
         <div className="home-final-cta-buttons">
           <Button variant="primary" size="lg" icon={<I.Sparkles size={15} />}
-            onClick={() => setRoute({ page: "media" })}>
+            onClick={(e) => setRoute({ page: "media" }, e)}>
             立即免费试用
           </Button>
           <Button variant="outline" size="lg" icon={<I.MessageSq size={15} />}
@@ -376,7 +411,7 @@ function HomeFinalCta({ setRoute, toast }) {
 
 function HomeFooter() {
   return (
-    <footer className="home-footer">
+    <footer className="home-footer reveal">
       <div className="home-footer-inner">
         <div className="footer-brand">
           <div className="footer-brand-logo">

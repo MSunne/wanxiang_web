@@ -39,12 +39,13 @@ function TopNav({ route, setRoute, openNotifications, openCredits, openProfile, 
             opacity: indicator.ready ? 1 : 0,
           }}
         />
-        {menu.map((t) => {
+        {menu.map((t, i) => {
           const active = route.page === t.id;
           return (
-            <button key={t.id} onClick={() => setRoute({ page: t.id })}
+            <button key={t.id} onClick={(e) => setRoute({ page: t.id }, e)}
               className="topnav-menu-btn"
               data-active={active}
+              style={{ "--i": i }}
             >
               {t.label}
             </button>
@@ -55,10 +56,10 @@ function TopNav({ route, setRoute, openNotifications, openCredits, openProfile, 
       <div style={{ flex: 1 }}></div>
 
       <div className="topnav-tools">
-        <button className="icon-btn-3d" title="帮助" aria-label="帮助">
+        <button className="icon-btn-3d" title="帮助" aria-label="帮助" style={{ "--i": 0 }}>
           <I.Help size={18} />
         </button>
-        <button ref={notifRef} onClick={openNotifications} className="icon-btn-3d" title="通知" aria-label="通知">
+        <button ref={notifRef} onClick={openNotifications} className="icon-btn-3d" title="通知" aria-label="通知" style={{ "--i": 1 }}>
           <I.Bell size={18} />
           {unread > 0 && (
             <span className="icon-btn-badge">
@@ -67,12 +68,12 @@ function TopNav({ route, setRoute, openNotifications, openCredits, openProfile, 
             </span>
           )}
         </button>
-        <button ref={creditRef} onClick={openCredits} className="topnav-pill credits-pill" title="积分充值">
+        <button ref={creditRef} onClick={openCredits} className="topnav-pill credits-pill" title="积分充值" style={{ "--i": 2 }}>
           <span className="credits-icon"><I.Diamond size={14} /></span>
           <span className="credits-num">{MOCK.user.credits.toLocaleString()}</span>
           <span className="credits-label">积分</span>
         </button>
-        <button ref={avatarRef} onClick={openProfile} className="topnav-pill avatar-pill">
+        <button ref={avatarRef} onClick={openProfile} className="topnav-pill avatar-pill" style={{ "--i": 3 }}>
           <div className="avatar-circle">OC</div>
           <span className="avatar-name">{MOCK.user.name}</span>
           <I.ChevronDown size={14} className="avatar-chevron" />
